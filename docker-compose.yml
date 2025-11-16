@@ -1,0 +1,66 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: loan-system-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: loan_system
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - loan-network
+
+  # Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: loan-system-backend
+    restart: unless-stopped
+    depends_on:
+      - postgres
+    environment:
+      DATABASE_URL: "postgresql://postgres:postgres@postgres:5432/loan_system?schema=public"
+      JWT_SECRET: "production-secret-change-this"
+      NODE_ENV: "production"
+      PORT: "3001"
+      RENIEC_USE_MOCK: "true"
+      THRESHOLD_DECLARACION_5000: "5000"
+      THRESHOLD_DECLARACION_10000: "10000"
+    ports:
+      - "3001:3001"
+    volumes:
+      - ./backend/uploads:/app/uploads
+    networks:
+      - loan-network
+    command: sh -c "npx prisma migrate deploy && npx prisma generate && node src/utils/seed.js && npm start"
+
+  # Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: loan-system-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      VITE_API_URL: "http://localhost:3001/api"
+    ports:
+      - "80:80"
+    networks:
+      - loan-network
+
+volumes:
+  postgres_data:
+
+networks:
+  loan-network:
+    driver: bridge
